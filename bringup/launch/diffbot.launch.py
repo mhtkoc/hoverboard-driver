@@ -32,9 +32,28 @@ def generate_launch_description():
             description="Start RViz2 automatically with this launch file.",
         )
     )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "description_file",
+            default_value="diffbot.urdf.xacro",
+            description="URDF/XACRO description file with the robot.",
+        )
+    )
+    declared_arguments.append(
+        DeclareLaunchArgument(
+            "prefix",
+            default_value='""',
+            description="Prefix of the joint names, useful for \
+        multi-robot setup. If changed than also joint names in the controllers' configuration \
+        have to be updated.",
+        )
+    )
+
 
     # Initialize Arguments
     gui = LaunchConfiguration("gui")
+    description_file = LaunchConfiguration("description_file")
+    prefix = LaunchConfiguration("prefix")
 
     # Get URDF via xacro
     robot_description_content = Command(
@@ -42,8 +61,11 @@ def generate_launch_description():
             PathJoinSubstitution([FindExecutable(name="xacro")]),
             " ",
             PathJoinSubstitution(
-                [FindPackageShare("hoverboard_driver"), "urdf", "diffbot.urdf.xacro"]
+                [FindPackageShare("hoverboard_driver"), "urdf",description_file]
             ),
+            " ",
+            "prefix:=",
+            prefix,
         ]
     )
     robot_description = {"robot_description": robot_description_content}
@@ -62,17 +84,21 @@ def generate_launch_description():
     control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
-        parameters=[robot_description, robot_controllers],
+        parameters=[robot_controllers],
         output="both",
+        remappings=[
+             ("/hoverboard_base_controller/cmd_vel", "/cmd_vel"),
+             ("/hoverboard_base_controller/odom", "/odom"),
+         ],
+        # Add real-time priority for better performance
+        additional_env={'ROS_DOMAIN_ID': '0'},
     )
     robot_state_pub_node = Node(
         package="robot_state_publisher",
         executable="robot_state_publisher",
         output="both",
         parameters=[robot_description],
-        remappings=[
-            ("/hoverboard_base_controller/cmd_vel_unstamped", "/cmd_vel"),
-        ],
+        
     )
     #rviz_node = Node(
     #    package="rviz2",
@@ -86,13 +112,13 @@ def generate_launch_description():
     joint_state_broadcaster_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["joint_state_broadcaster", "--controller-manager", "/controller_manager"],
+        arguments=["joint_state_broadcaster"],
     )
 
     robot_controller_spawner = Node(
         package="controller_manager",
         executable="spawner",
-        arguments=["hoverboard_base_controller", "--controller-manager", "/controller_manager"],
+        arguments=["hoverboard_base_controller", "--param-file", robot_controllers],
     )
 
     # Delay rviz start after `joint_state_broadcaster`
@@ -114,6 +140,7 @@ def generate_launch_description():
     nodes = [
         control_node,
         robot_state_pub_node,
+        
         joint_state_broadcaster_spawner,
        # delay_rviz_after_joint_state_broadcaster_spawner,
         delay_robot_controller_spawner_after_joint_state_broadcaster_spawner,

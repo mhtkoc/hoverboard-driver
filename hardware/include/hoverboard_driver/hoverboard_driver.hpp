@@ -18,6 +18,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <array>
 
 #include "hardware_interface/handle.hpp"
 #include "hardware_interface/hardware_info.hpp"
@@ -151,7 +152,7 @@ namespace hoverboard_driver
     std::vector<double> hw_commands_;
     std::vector<double> hw_positions_;
     std::vector<double> hw_velocities_;
-
+    std::array<double, 4> controller_values;
     void protocol_recv(const rclcpp::Time &time, char c);
     void on_encoder_update(const rclcpp::Time &time, int16_t right, int16_t left);
 

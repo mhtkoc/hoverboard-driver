@@ -14,12 +14,16 @@
 
 #include "hoverboard_driver/hoverboard_driver.hpp"
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <limits>
 #include <memory>
 #include <vector>
+#include <fstream>
+#include <ctime>
+#include <string>
 #include <unistd.h>
 #include <fcntl.h>
 #include <termios.h>
@@ -33,7 +37,7 @@ namespace hoverboard_driver
   hoverboard_driver_node::hoverboard_driver_node() : Node("hoverboard_driver_node")
   {
     // These publishers are only for debugging purposes
-
+    
     vel_pub[left_wheel] = this->create_publisher<std_msgs::msg::Float64>("hoverboard/left_wheel/velocity", 3);
     vel_pub[right_wheel] = this->create_publisher<std_msgs::msg::Float64>("hoverboard/right_wheel/velocity", 3);
     pos_pub[left_wheel] = this->create_publisher<std_msgs::msg::Float64>("hoverboard/left_wheel/position", 3);
@@ -165,6 +169,7 @@ namespace hoverboard_driver
 
     return result;
   }
+  std::string file_name_with_time;
 
   hardware_interface::CallbackReturn hoverboard_driver::on_init(
       const hardware_interface::HardwareInfo &info)
@@ -231,8 +236,14 @@ namespace hoverboard_driver
         return hardware_interface::CallbackReturn::ERROR;
       }
     }
-
+   // controller_values[0]=0;
     hardware_publisher = std::make_shared<hoverboard_driver_node>(); // fire up the publisher node
+
+     // Get the timestamp for the current date and time
+  std::time_t timestamp;
+  std::time(&timestamp);
+    file_name_with_time = std::ctime(&timestamp);
+  file_name_with_time="/home/pi/ros2_ws/realtime_speed_logs/" +file_name_with_time+ ".txt";
 
     return hardware_interface::CallbackReturn::SUCCESS;
   }
@@ -309,7 +320,15 @@ namespace hoverboard_driver
     tcsetattr(port_fd, TCSANOW, &options);
 
     RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "Successfully activated!");
-
+    for (auto i = 0u; i < hw_positions_.size(); i++)
+  {
+    if (std::isnan(hw_positions_[i]))
+    {
+      hw_positions_[i] = 0;
+      hw_velocities_[i] = 0;
+      hw_commands_[i] = 0;
+    }
+  }
     return hardware_interface::CallbackReturn::SUCCESS;
   }
 
@@ -342,7 +361,10 @@ namespace hoverboard_driver
 
       while ((r = ::read(port_fd, &c, 1)) > 0 && i++ < 1024)
         protocol_recv(time, c);
-
+        //RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "protocolrecv");
+        //RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "1Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
+        
+              
       if (i > 0)
         last_read = time;
 
@@ -362,13 +384,24 @@ namespace hoverboard_driver
       // we must be connected - publish true
       hardware_publisher->publish_connected(true);
     }
+    // hw_velocities_[left_wheel]=0;
+    // hw_velocities_[right_wheel]=0;
+    // hw_positions_[left_wheel]=0;
+    // hw_positions_[right_wheel]=0;
+    // RCLCPP_INFO(
+    //   rclcpp::get_logger("hoverboard_driver"),
+    //   "Left position:%.3f velocity:%.3f. Right position:%.3f velocity:%.3f. Msgdata:%f", hw_positions_[0],
+    //   hw_velocities_[0], hw_positions_[1],
+    //   hw_velocities_[1],controller_values[0]);
+
     return hardware_interface::return_type::OK;
   }
 
   void hoverboard_driver::protocol_recv(const rclcpp::Time &time, char byte)
   {
+    //RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "1Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
     start_frame = ((uint16_t)(byte) << 8) | (uint8_t)prev_byte;
-
+    
     // Read the start frame
     if (start_frame == START_FRAME)
     {
@@ -398,7 +431,7 @@ namespace hoverboard_driver
                                      msg.batVoltage ^
                                      msg.boardTemp ^
                                      msg.cmdLed);
-
+      RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "2Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
       if (msg.start == START_FRAME && msg.checksum == checksum)
       {
         hardware_publisher->publish_voltage((double)msg.batVoltage / 100.0);
@@ -412,14 +445,16 @@ namespace hoverboard_driver
         hw_velocities_[right_wheel] = direction_correction * (abs(msg.speedR_meas) * 0.10472);
         hardware_publisher->publish_vel(left_wheel, hw_velocities_[left_wheel]);
         hardware_publisher->publish_vel(right_wheel, hw_velocities_[right_wheel]);
-
+        RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "3Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
         // Process encoder values and update odometry
+        //controller_values[0]++;
         on_encoder_update(time, msg.wheelR_cnt, msg.wheelL_cnt);
       }
       else
       {
         RCLCPP_WARN(rclcpp::get_logger("hoverboard_driver"), "Hoverboard checksum mismatch: %d vs %d", msg.checksum, checksum);
       }
+      RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "4Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
       msg_len = 0;
     }
     prev_byte = byte;
@@ -433,6 +468,8 @@ namespace hoverboard_driver
       RCLCPP_ERROR(rclcpp::get_logger("hoverboard_driver"), "Attempt to write on closed serial");
       return hardware_interface::return_type::ERROR;
     }
+    //hw_commands_[left_wheel] =1.0;
+    //       hw_commands_[right_wheel]=1.0;
     // Inform interested parties about the commands we've got
     hardware_publisher->publish_cmd(left_wheel, hw_commands_[left_wheel]);
     hardware_publisher->publish_cmd(right_wheel, hw_commands_[right_wheel]);
@@ -456,10 +493,11 @@ namespace hoverboard_driver
     //double set_speed[2] = {
      //   pid_outputs[0] / 0.10472,
       //  pid_outputs[1] / 0.10472};
-
+   
+    //motorlar ters yönde olduğu için bölme işlemi negatif değerler olarak güncellendi
      double set_speed[2] = {
-           hw_commands_[left_wheel] / 0.10472,
-           hw_commands_[right_wheel] / 0.10472
+           hw_commands_[left_wheel] / -0.10472,
+           hw_commands_[right_wheel] / -0.10472
      };
 
     // Calculate steering from difference of left and right
@@ -477,6 +515,20 @@ namespace hoverboard_driver
     {
       RCLCPP_ERROR(rclcpp::get_logger("hoverboard_driver"), "Error writing to hoverboard serial port");
     }
+   // RCLCPP_INFO(
+     // rclcpp::get_logger("hoverHwr"), "Left command:%.3f, Right command:%.3f", steer,speed);
+
+
+  // Create and open a text file
+  //std::fstream logFile("/home/pi/ros2_ws/speedlog.txt",std::fstream::out | std::fstream::app);
+  std::fstream logFile(file_name_with_time,std::fstream::out | std::fstream::app);
+
+  // Write to the file
+  logFile << "\ncommandsL:"<<hw_commands_[0]<<" steer:"<<steer<<" speedL:"<<msg.speedL_meas<<" msg.wheell_cnt:"<<msg.wheelL_cnt;
+  logFile << "\ncommandsR:"<<hw_commands_[1]<<" speed:"<<speed<<" speedR:"<<msg.speedR_meas<<" msg.wheelR_cnt:"<<msg.wheelR_cnt<<"\n";
+
+  // Close the file
+  logFile.close();
     return hardware_interface::return_type::OK;
   }
 
@@ -532,9 +584,14 @@ namespace hoverboard_driver
     lastPosL = posL;
     lastPosR = posR;
 
+    // --- Correction factor for angular error ---
+    // 180 deg physical = 260 deg in rviz, so scale by 180/260 = 0.6923
+    constexpr double ANGLE_CORRECTION = 1.0;//180.0 / 280.0; // ~0.6923
+
     // Convert position in accumulated ticks to position in radians
-    hw_positions_[left_wheel] = 2.0 * M_PI * lastPubPosL / (double)TICKS_PER_ROTATION;
-    hw_positions_[right_wheel] = 2.0 * M_PI * lastPubPosR / (double)TICKS_PER_ROTATION;
+    // Apply correction factor to both wheels (assuming both contribute equally to angular error)
+    hw_positions_[left_wheel] = 2.0 * M_PI * lastPubPosL / (double)TICKS_PER_ROTATION * ANGLE_CORRECTION;
+    hw_positions_[right_wheel] = 2.0 * M_PI * lastPubPosR / (double)TICKS_PER_ROTATION * ANGLE_CORRECTION;
 
     hardware_publisher->publish_pos(left_wheel, hw_positions_[left_wheel]);
     hardware_publisher->publish_pos(right_wheel, hw_positions_[right_wheel]);
