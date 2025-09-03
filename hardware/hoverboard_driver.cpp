@@ -361,10 +361,6 @@ namespace hoverboard_driver
 
       while ((r = ::read(port_fd, &c, 1)) > 0 && i++ < 1024)
         protocol_recv(time, c);
-        //RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "protocolrecv");
-        //RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "1Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
-        
-              
       if (i > 0)
         last_read = time;
 
@@ -399,8 +395,7 @@ namespace hoverboard_driver
 
   void hoverboard_driver::protocol_recv(const rclcpp::Time &time, char byte)
   {
-    //RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "1Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
-    start_frame = ((uint16_t)(byte) << 8) | (uint8_t)prev_byte;
+   start_frame = ((uint16_t)(byte) << 8) | (uint8_t)prev_byte;
     
     // Read the start frame
     if (start_frame == START_FRAME)
@@ -431,7 +426,7 @@ namespace hoverboard_driver
                                      msg.batVoltage ^
                                      msg.boardTemp ^
                                      msg.cmdLed);
-      RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "2Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
+      RCLCPP_DEBUG(rclcpp::get_logger("hoverboard_driver"), "PROTOCOLRECV:Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
       if (msg.start == START_FRAME && msg.checksum == checksum)
       {
         hardware_publisher->publish_voltage((double)msg.batVoltage / 100.0);
@@ -445,7 +440,7 @@ namespace hoverboard_driver
         hw_velocities_[right_wheel] = direction_correction * (abs(msg.speedR_meas) * 0.10472);
         hardware_publisher->publish_vel(left_wheel, hw_velocities_[left_wheel]);
         hardware_publisher->publish_vel(right_wheel, hw_velocities_[right_wheel]);
-        RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "3Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
+        RCLCPP_DEBUG(rclcpp::get_logger("hoverboard_driver"), "CHECKSUMSAME:Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
         // Process encoder values and update odometry
         //controller_values[0]++;
         on_encoder_update(time, msg.wheelR_cnt, msg.wheelL_cnt);
@@ -454,7 +449,7 @@ namespace hoverboard_driver
       {
         RCLCPP_WARN(rclcpp::get_logger("hoverboard_driver"), "Hoverboard checksum mismatch: %d vs %d", msg.checksum, checksum);
       }
-      RCLCPP_INFO(rclcpp::get_logger("hoverboard_driver"), "4Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
+      RCLCPP_DEBUG(rclcpp::get_logger("hoverboard_driver"), "PROTOCOLRECVEND : Raw Encoder Counts: Right=%d, Left=%d", msg.wheelR_cnt, msg.wheelL_cnt);
       msg_len = 0;
     }
     prev_byte = byte;
@@ -490,9 +485,9 @@ namespace hoverboard_driver
     pid_outputs[1] = pids[1](hw_velocities_[left_wheel], hw_commands_[right_wheel], period);
 
     // Convert PID outputs in RAD/S to RPM
-    //double set_speed[2] = {
-     //   pid_outputs[0] / 0.10472,
-      //  pid_outputs[1] / 0.10472};
+    // double set_speed[2] = {
+    //    pid_outputs[0] / -0.10472,
+    //    pid_outputs[1] / -0.10472};
    
     //motorlar ters yönde olduğu için bölme işlemi negatif değerler olarak güncellendi
      double set_speed[2] = {
