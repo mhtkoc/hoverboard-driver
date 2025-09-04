@@ -1,6 +1,7 @@
 // This file is based on work by Franz Pucher, Diffbot, (2020), GitHub repository, https://github.com/fjp/diffbot
 #include <rclcpp/duration.hpp>
 #include <control_toolbox/pid.hpp>
+#include "rclcpp/rclcpp.hpp"
 #include <boost/thread/mutex.hpp>
 
 class PID : public control_toolbox::Pid
@@ -119,7 +120,7 @@ class PID : public control_toolbox::Pid
         double error_;
         double out_min_;
         double out_max_;
-        rclcpp::Node::SharedPtr node_;
+  // rclcpp::Node::SharedPtr node_; // Removed: not used and causes build error
 
         // Dynamic reconfigure
         bool dynamic_reconfig_initialized_;

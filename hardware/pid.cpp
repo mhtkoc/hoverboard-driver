@@ -1,5 +1,7 @@
 // Based on work by Franz Pucher, Diffbot, (2020), GitHub repository, https://github.com/fjp/diffbot
+
 #include "hoverboard_driver/pid.hpp"
+#include "rclcpp/rclcpp.hpp"
 
 PID::PID(double p, double i, double d, double i_max, double i_min, bool antiwindup, double out_max, double out_min)
     : control_toolbox::Pid()
@@ -23,7 +25,9 @@ void PID::init(double f, double p, double i, double d, double i_max, double i_mi
     out_max_ = out_max;
 
     Gains gains = getGains();
-    RCLCPP_DEBUG_STREAM(rclcpp::get_logger("hoverboard_driver"), "Initialized PID: F=" << f << ", P=" << gains.p_gain_ << ", I=" << gains.i_gain_ << ", D=" << gains.d_gain_ << ", out_min=" << out_min_ << ", out_max=" << out_max_);
+    RCLCPP_DEBUG(rclcpp::get_logger("hoverboard_driver"),
+        "Initialized PID: F=%.3f, P=%.3f, I=%.3f, D=%.3f, out_min=%.3f, out_max=%.3f",
+        f, gains.p_gain_, gains.i_gain_, gains.d_gain_, out_min_, out_max_);
 }
 
 double PID::operator()(const double &measured_value, const double &setpoint, const rclcpp::Duration &dt)
@@ -78,14 +82,17 @@ void PID::setParameters(double f, double p, double i, double d, double i_max, do
     setGains(p, i, d, i_max, i_min, antiwindup);
 
     Gains gains = getGains();
-    RCLCPP_DEBUG_STREAM(rclcpp::get_logger("hoverboard_driver"), "Update PID Gains: F=" << f << ", P=" << gains.p_gain_ << ", I=" << gains.i_gain_ << ", D=" << gains.d_gain_ << ", out_min=" << out_min_ << ", out_max=" << out_max_);
+    RCLCPP_DEBUG(rclcpp::get_logger("hoverboard_driver"),
+        "Update PID Gains: F=%.3f, P=%.3f, I=%.3f, D=%.3f, out_min=%.3f, out_max=%.3f",
+        f, gains.p_gain_, gains.i_gain_, gains.d_gain_, out_min_, out_max_);
 }
 
 void PID::setOutputLimits(double output_max, double output_min)
 {
     out_max_ = output_max;
     out_min_ = output_min;
-    RCLCPP_DEBUG_STREAM(rclcpp::get_logger("hoverboard_driver"), "Update PID output limits: lower=" << out_min_ << ", upper=" << out_max_);
+    RCLCPP_DEBUG(rclcpp::get_logger("hoverboard_driver"),
+        "Update PID output limits: lower=%.3f, upper=%.3f", out_min_, out_max_);
 }
 
 
@@ -93,14 +100,12 @@ double PID::clamp(const double& value, const double& lower_limit, const double& 
 {
     rclcpp::Clock clock;
     if (value > upper_limit){
-        RCLCPP_DEBUG_STREAM_THROTTLE(
-            rclcpp::get_logger("hoverboard_driver"), clock, 1000000000,
-            "Clamp " << value << " to upper limit " << upper_limit);
+        RCLCPP_DEBUG_THROTTLE(rclcpp::get_logger("hoverboard_driver"), clock, 1000,
+            "Clamp %.3f to upper limit %.3f", value, upper_limit);
         return upper_limit;
     }else if (value < lower_limit){
-        RCLCPP_DEBUG_STREAM_THROTTLE(
-            rclcpp::get_logger("hoverboard_driver"), clock, 1000000000,
-            "Clamp " << value << " to lower limit " << upper_limit);
+        RCLCPP_DEBUG_THROTTLE(rclcpp::get_logger("hoverboard_driver"), clock, 1000,
+            "Clamp %.3f to lower limit %.3f", value, lower_limit);
         return lower_limit;
     }
     return value;
